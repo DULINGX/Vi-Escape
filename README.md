@@ -112,6 +112,6 @@ open index.html          # macOS
 
 ## 만든 사람
 
-@sunwoo1256
+<a href="https://github.com/sunwoo1256"><img src="https://github.com/sunwoo1256.png" width="56" style="border-radius:50%"/></a>
 
 버그나 아이디어가 있으면 Issue로 남겨주세요.
