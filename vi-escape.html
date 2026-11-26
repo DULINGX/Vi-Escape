@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vi 방탈출</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Nanum+Gothic+Coding:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 밤의 탈출 게임. 진지한 퍼즐, 장난스러운 대사.
+   IDEA: 터미널 화면 자체가 갇힌 방. 커서가 곧 플레이어.
+   PICTURE: 첫 화면 대부분을 차지하는 실제로 동작하는 vi 터미널.
+   COLOUR and TYPE: 이끼빛 어둠 바탕, 형광빛 잉크, 산호색 커서 하나, 열쇠는 금색. 나눔고딕코딩 + IBM Plex Sans KR.
+   LAYOUT: 위에 방 지도, 왼쪽 터미널, 오른쪽 임무 패널. 좁으면 세로로 쌓기. */
+:root{color-scheme:dark;--bg:#0b1411;--panel:#121e19;--line:#22352d;--ink:#e3efe8;--dim:#86a196;--acc:#ff6b57;--gold:#ffd166;--term:#060d0a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding:20px max(4vw,16px) 8px}
+.top h1{margin:0;font-size:32px;line-height:1.05;letter-spacing:-.02em}
+.top h1 span{color:var(--acc);font-family:"Nanum Gothic Coding",monospace}
+.by{margin-left:auto;font:13px/1 "Nanum Gothic Coding",monospace;color:var(--dim);white-space:nowrap}
+.by b{color:var(--acc);font-weight:700}
+.track{display:flex;flex-wrap:wrap;gap:8px}
+.door{display:flex;flex-direction:column;align-items:center;min-width:64px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}
+.door b{font-size:14px}.door i{font-style:normal;color:var(--gold);letter-spacing:1px;font-size:12px}
+.door.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.door:disabled{opacity:.4;cursor:not-allowed}
+.stage{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;padding:12px max(4vw,16px) 40px;max-width:1360px}
+.twrap{position:relative}
+.term{background:var(--term);border:1px solid var(--line);border-radius:14px;overflow:hidden;outline:none;box-shadow:0 20px 50px #0008}
+.term:focus{border-color:#3f6355}
+.bar{display:flex;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--dim)}
+.bar s{width:11px;height:11px;border-radius:50%;background:#2a3f36;text-decoration:none}
+.bar s:first-child{background:var(--acc)}
+.bar em{margin-left:8px;font-style:normal}
+.buf{font:17px/1.6 "Nanum Gothic Coding",ui-monospace,monospace;padding:12px 0;min-height:360px;overflow-x:auto;white-space:pre}
+.ln{display:flex;padding-right:16px}
+.ln.on{background:#ffffff07}
+.g{flex:none;width:3.4em;padding-right:1em;text-align:right;color:#3d564b;user-select:none}
+.ln.on .g{color:var(--dim)}
+.tl{color:#2b4a3e}
+.cur{background:var(--acc);color:var(--term)}
+.ins{box-shadow:inset 2px 0 0 var(--acc)}
+.wall{color:#41614f}
+.key{color:var(--gold);text-shadow:0 0 10px #ffd16699}
+.tgt{outline:1px dashed var(--gold);outline-offset:-1px}
+.msg{min-height:1.6em;padding:2px 14px;font:14px/1.6 "Nanum Gothic Coding",monospace;color:var(--gold)}
+.status{display:flex;justify-content:space-between;gap:12px;padding:6px 14px;background:#13221c;font:14px/1.6 "Nanum Gothic Coding",monospace}
+.mode{color:var(--acc);font-weight:700}
+.status .r{color:var(--dim);white-space:nowrap}
+.caret{display:inline-block;width:.6em;background:var(--ink);animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.hintbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:13px;color:var(--dim)}
+kbd,.chip{font:13px/1 "Nanum Gothic Coding",monospace;padding:6px 8px;border-radius:6px;background:#1b2c25;border:1px solid var(--line);border-bottom-width:2px;color:var(--ink);white-space:nowrap}
+.chip.new{border-color:var(--acc)}
+.cover{position:absolute;inset:44px 0 0;display:grid;place-items:center;background:#060d0acc;border-radius:0 0 14px 14px;font-weight:600;cursor:pointer}
+.cover[hidden],.over[hidden]{display:none}
+.over{position:absolute;inset:0;display:grid;place-items:center;background:#060d0ae6;border-radius:14px;padding:20px}
+.card{text-align:center;max-width:380px}
+.card .stars{font-size:52px;line-height:1;color:var(--gold);letter-spacing:6px}
+.card h2{font-size:32px;line-height:1.1;margin:12px 0 6px}
+.card p{color:var(--dim);margin:0 0 18px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:#1b2c25}
+.btn.main{background:var(--acc);border-color:var(--acc);color:#1a0905;font-weight:700}
+.panel{display:flex;flex-direction:column;gap:16px}
+.panel h2{margin:0;font-size:32px;line-height:1.05}
+.panel h2 small{display:block;font-size:13px;color:var(--acc);font-weight:600;margin-bottom:6px}
+.story{margin:0;color:var(--dim)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.steps li{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.steps li.ok{color:var(--ink);border-color:#3f6355}.steps li.now{color:var(--term);background:var(--gold);border-color:var(--gold);font-weight:600}
+.task{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.task h3{margin:0 0 6px;font-size:17px}
+.task p{margin:0}
+.count{display:flex;gap:18px;margin:14px 0 12px;font-size:13px;color:var(--dim)}
+.count b{display:block;font-size:24px;color:var(--ink);font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.reveal{margin-top:12px;padding:10px 12px;border-radius:10px;background:#0d1814;border:1px dashed var(--line);font-size:15px}
+.reveal .row{gap:4px;margin-top:6px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.keys div{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.keys kbd{align-self:flex-start;color:var(--gold)}
+.lbl{font-size:13px;color:var(--dim);margin:0 0 8px}
+.touch{display:none;margin:10px 0 0;font-size:13px;color:var(--gold)}
+@media (pointer:coarse){.touch{display:block}}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.buf{min-height:300px}}
+@media(max-width:600px){.buf{font-size:14px}.top h1{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.caret{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><span>:</span>vi 방탈출</h1>
+  <nav class="track" id="track" aria-label="방 선택"></nav>
+  <span class="by">made by <b>sunwoo</b></span>
+</header>
+<main class="stage">
+  <section>
+    <div class="twrap">
+      <div class="term" id="term" tabindex="0" aria-label="vi 에디터. 클릭한 뒤 키보드로 입력하세요">
+        <div class="bar"><s></s><s></s><s></s><em id="fname">room.txt</em></div>
+        <div class="buf" id="buf"></div>
+        <div class="msg" id="msg"></div>
+        <div class="status"><span id="stl"></span><span class="r" id="str"></span></div>
+      </div>
+      <div class="cover" id="cover">여기를 클릭하고 키보드로 플레이하세요</div>
+      <div class="over" id="over" hidden><div class="card" id="ocard"></div></div>
+    </div>
+    <div class="hintbar"><span>방금 누른 키</span><span class="row" id="klog"></span></div>
+    <p class="touch">이 게임은 물리 키보드가 필요해요. 노트북이나 PC에서 열어주세요.</p>
+  </section>
+  <aside class="panel" id="panel"></aside>
+</main>
+<script>
+{
+//ENGINE START
+const NL='\n';
+const cls=ch=>ch===undefined||ch===NL||/\s/.test(ch)?0:/[\w\u3131-\uD7A3]/.test(ch)?2:1;
+const fnb=l=>{const i=l.search(/\S/);return i<0?Math.max(0,l.length-1):i};
+const MOT=new Set(['h','j','k','l','w','b','e','0','$','^','G','n','N',';',',']);
+const SIMPLE=new Set(['x','X','D','C','s','p','P','u','<C-r>','i','a','I','A','o','O','J','.',':','/','?']);
+const OBJ=new Set(['w','"',"'",'(',')','b','{','}','B','[',']']);
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const mkRe=(p,f)=>{try{return new RegExp(p,f)}catch(e){return new RegExp(reEsc(p),f)}};
+class Vim{
+  constructor(lines,r=0,c=0){this.L=lines.slice();if(!this.L.length)this.L=[''];this.r=r;this.c=c;this.want=c;this.mode='normal';this.pend=[];
+    this.reg={text:'',line:false};this.undo=[];this.redo=[];this.cmdline=null;this.lastFind=null;this.lastSearch=null;this.lastChange=null;
+    this.chg=null;this.macros={};this.recording=null;this.replaying=0;this.msg='';this.onEx=null}
+  text(){return this.L.join(NL)}
+  setText(t){this.L=t.split(NL)}
+  off(r,c){let o=0;for(let i=0;i<r;i++)o+=this.L[i].length+1;return o+c}
+  pos(o){let r=0;while(r<this.L.length-1&&o>this.L[r].length){o-=this.L[r].length+1;r++}return{r,c:Math.min(o,this.L[r].length)}}
+  clampN(){this.r=Math.max(0,Math.min(this.r,this.L.length-1));this.c=Math.max(0,Math.min(this.c,this.L[this.r].length-1))}
+  snap(){this.undo.push({L:this.L.slice(),r:this.r,c:this.c});this.redo=[]}
+  feed(k){
+    const stopQ=this.recording&&this.mode==='normal'&&!this.cmdline&&!this.pend.length&&k==='q';
+    if(this.recording&&!this.replaying&&!stopQ)this.macros[this.recording].push(k);
+    if(this.chg)this.chg.push(k);
+    if(this.mode==='insert')return this.insertKey(k);
+    if(this.cmdline)return this.cmdKey(k);
+    this.pend.push(k);const P=this.parse(this.pend);
+    if(P==='wait')return;
+    const keys=this.pend;this.pend=[];
+    if(P!=='bad')this.exec(P,keys);
+  }
+  insertKey(k){
+    const line=this.L[this.r];
+    if(k==='Esc'){this.mode='normal';this.c=Math.max(0,this.c-1);this.clampN();this.want=this.c;if(this.chg){this.lastChange=this.chg;this.chg=null}return}
+    if(k==='Backspace'){if(this.c>0){this.L[this.r]=line.slice(0,this.c-1)+line.slice(this.c);this.c--}
+      else if(this.r>0){const pl=this.L[this.r-1].length;this.L[this.r-1]+=line;this.L.splice(this.r,1);this.r--;this.c=pl}return}
+    if(k==='Enter'){this.L.splice(this.r,1,line.slice(0,this.c),line.slice(this.c));this.r++;this.c=0;return}
+    if(k.length===1){this.L[this.r]=line.slice(0,this.c)+k+line.slice(this.c);this.c++}
+  }
+  cmdKey(k){
+    const C=this.cmdline;
+    if(k==='Esc'){this.cmdline=null;return}
+    if(k==='Backspace'){if(!C.text)this.cmdline=null;else C.text=C.text.slice(0,-1);return}
+    if(k==='Enter'){this.cmdline=null;if(C.type===':')this.ex(C.text);else this.doSearch(C.text,C.type==='/'?1:-1);return}
+    if(k.length===1)C.text+=k;
+  }
+  parse(ks){
+    let i=0,cnt='';
+    while(i<ks.length&&/^\d$/.test(ks[i])&&!(ks[i]==='0'&&!cnt))cnt+=ks[i++];
+    if(i>=ks.length)return'wait';
+    const count=cnt?+cnt:0,k=ks[i],rest=ks.slice(i+1);
+    if(k==='q'){if(this.recording)return{t:'qstop'};if(!rest.length)return'wait';return/^[a-z]$/.test(rest[0])?{t:'qstart',arg:rest[0]}:'bad'}
+    if(k==='@'){if(!rest.length)return'wait';return{t:'@',arg:rest[0],count}}
+    if(k==='r'){if(!rest.length)return'wait';return rest[0].length===1?{t:'r',arg:rest[0],count}:'bad'}
+    if(k==='d'||k==='c'||k==='y'){
+      if(!rest.length)return'wait';
+      if(rest[0]===k)return{t:'op',op:k,line:1,count};
+      let j=0,c2='';while(j<rest.length&&/^\d$/.test(rest[j])&&!(rest[j]==='0'&&!c2))c2+=rest[j++];
+      if(j>=rest.length)return'wait';
+      const a=rest[j];
+      if(a==='i'||a==='a'){if(j+1>=rest.length)return'wait';return OBJ.has(rest[j+1])?{t:'op',op:k,obj:a,arg:rest[j+1]}:'bad'}
+      const M=this.parseMotion(rest.slice(j));if(typeof M==='string')return M;
+      return{t:'op',op:k,m:M.m,arg:M.arg,count,count2:c2?+c2:0};
+    }
+    const M=this.parseMotion(ks.slice(i));
+    if(M==='wait')return'wait';
+    if(M!=='bad')return{t:'motion',m:M.m,arg:M.arg,count};
+    return SIMPLE.has(k)?{t:k,count}:'bad';
+  }
+  parseMotion(a){
+    const k=a[0];if(k===undefined)return'wait';
+    if(MOT.has(k))return{m:k};
+    if(k==='g'){if(a.length<2)return'wait';return a[1]==='g'?{m:'gg'}:'bad'}
+    if(k==='f'||k==='F'||k==='t'||k==='T'){if(a.length<2)return'wait';return a[1].length===1?{m:k,arg:a[1]}:'bad'}
+    return'bad';
+  }
+  findc(m,ch,N,semi){
+    const line=this.L[this.r];let c=this.c;
+    for(let i=0;i<N;i++){
+      let x;
+      if(m==='f')x=line.indexOf(ch,c+1);
+      else if(m==='t'){x=line.indexOf(ch,c+(semi?2:1));if(x>=0)x--}
+      else if(m==='F')x=c>0?line.lastIndexOf(ch,c-1):-1;
+      else{x=c>1?line.lastIndexOf(ch,c-(semi?2:1)):-1;if(x>=0)x++}
+      if(x<0||x===undefined)return null;c=x;
+    }
+    return{r:this.r,c,inc:m==='f'||m==='t'};
+  }
+  searchFrom(pat,dir,from){
+    const t=this.text(),re=mkRe(pat,'g'),hits=[];let m;
+    while((m=re.exec(t))){hits.push(m.index);if(!m[0])re.lastIndex++}
+    if(!hits.length)return null;
+    if(dir>0){const h=hits.find(h=>h>from);if(h===undefined){this.msg='끝까지 찾아서 처음부터 다시 검색했어요';return hits[0]}return h}
+    const h=[...hits].reverse().find(h=>h<from);if(h===undefined){this.msg='처음까지 찾아서 끝부터 다시 검색했어요';return hits[hits.length-1]}return h;
+  }
+  mot(m,arg,n){
+    const L=this.L,r=this.r,c=this.c,N=n||1;
+    const t=()=>this.text();
+    switch(m){
+      case'h':return{r,c:Math.max(0,c-N)};
+      case'l':return{r,c:Math.min(c+N,L[r].length)};
+      case'j':return{r:Math.min(L.length-1,r+N),c:this.want,lw:1,vert:1};
+      case'k':return{r:Math.max(0,r-N),c:this.want,lw:1,vert:1};
+      case'0':return{r,c:0};
+      case'^':return{r,c:fnb(L[r])};
+      case'$':{const rr=Math.min(L.length-1,r+N-1);return{r:rr,c:Math.max(0,L[rr].length-1),inc:1,eol:1}}
+      case'G':{const x=n?Math.min(n,L.length)-1:L.length-1;return{r:x,c:fnb(L[x]),lw:1}}
+      case'gg':{const x=n?Math.min(n,L.length)-1:0;return{r:x,c:fnb(L[x]),lw:1}}
+      case'w':case'b':case'e':{
+        const T=t(),len=T.length;let o=this.off(r,c);
+        for(let i=0;i<N;i++){
+          if(m==='w'){const k=cls(T[o]);if(k)while(o<len&&cls(T[o])===k)o++;
+            while(o<len&&cls(T[o])===0){if(T[o]===NL&&T[o+1]===NL){o++;break}o++}}
+          else if(m==='b'){if(o<=0)break;o--;let stop=false;
+            while(o>0&&cls(T[o])===0){if(T[o]===NL&&T[o-1]===NL){stop=true;break}o--}
+            if(!stop){const k=cls(T[o]);while(o>0&&cls(T[o-1])===k)o--}}
+          else{o++;while(o<len&&cls(T[o])===0)o++;if(o>=len){o=len-1;break}const k=cls(T[o]);while(o+1<len&&cls(T[o+1])===k)o++}
+        }
+        return{...this.pos(Math.max(0,o)),inc:m==='e'?1:0};
+      }
+      case'f':case'F':case't':case'T':this.lastFind={m,arg};return this.findc(m,arg,N,false);
+      case';':case',':{const F=this.lastFind;if(!F)return null;let mm=F.m;
+        if(m===',')mm={f:'F',F:'f',t:'T',T:'t'}[mm];return this.findc(mm,F.arg,N,true)}
+      case'n':case'N':{const S=this.lastSearch;if(!S){this.msg='E35: 아직 검색어가 없어요';return null}
+        const dir=m==='n'?S.dir:-S.dir;let o=this.off(r,c);
+        for(let i=0;i<N;i++){o=this.searchFrom(S.pat,dir,o);if(o===null){this.msg='E486: 패턴을 찾을 수 없어요: '+S.pat;return null}}
+        return this.pos(o);}
+    }
+    return null;
+  }
+  obj(a,ch){
+    const line=this.L[this.r],c=this.c;
+    if(ch==='w'){const k=cls(line[c]);let s=c,e=c;while(s>0&&cls(line[s-1])===k)s--;while(e<line.length&&cls(line[e])===k)e++;
+      if(a==='a'){if(cls(line[e])===0&&e<line.length)while(e<line.length&&cls(line[e])===0)e++;else while(s>0&&cls(line[s-1])===0)s--}
+      return{s:this.off(this.r,s),e:this.off(this.r,e)}}
+    if(ch==='"'||ch==="'"){const q=[];for(let i=0;i<line.length;i++)if(line[i]===ch)q.push(i);
+      let pr=null;for(let i=0;i+1<q.length;i+=2){if(q[i]<=c&&c<=q[i+1]){pr=[q[i],q[i+1]];break}}
+      if(!pr)for(let i=0;i+1<q.length;i+=2)if(q[i]>c){pr=[q[i],q[i+1]];break}
+      if(!pr)return null;const [s,e]=a==='i'?[pr[0]+1,pr[1]]:[pr[0],pr[1]+1];return{s:this.off(this.r,s),e:this.off(this.r,e)}}
+    const pairs={'(':'()',')':'()','b':'()','{':'{}','}':'{}','B':'{}','[':'[]',']':'[]'};
+    const [op,cl]=pairs[ch];const T=this.text(),o=this.off(this.r,c);
+    let d=0,s=-1;for(let p=o;p>=0;p--){if(T[p]===cl&&p!==o)d++;else if(T[p]===op){if(!d){s=p;break}d--}}
+    if(s<0)return null;let e=-1;d=0;for(let p=s+1;p<T.length;p++){if(T[p]===op)d++;else if(T[p]===cl){if(!d){e=p;break}d--}}
+    if(e<0)return null;return a==='i'?{s:s+1,e}:{s,e:e+1};
+  }
+  operate(op,R,keys){
+    if(op!=='y')this.snap();
+    if(R.lw){const del=this.L.slice(R.r1,R.r2+1);this.reg={text:del.join(NL),line:true};
+      if(op==='y'){this.r=R.r1;this.clampN();this.msg=del.length>1?del.length+'줄 복사했어요':'';return}
+      if(op==='d'){this.L.splice(R.r1,del.length);if(!this.L.length)this.L=[''];this.r=Math.min(R.r1,this.L.length-1);this.c=fnb(this.L[this.r])}
+      else{this.L.splice(R.r1,del.length,'');this.r=R.r1;this.c=0}
+    }else{const T=this.text();this.reg={text:T.slice(R.s,R.e),line:false};
+      const p0=this.pos(R.s);
+      if(op==='y'){this.r=p0.r;this.c=p0.c;this.clampN();return}
+      this.setText(T.slice(0,R.s)+T.slice(R.e));const p=this.pos(R.s);this.r=p.r;this.c=p.c}
+    if(op==='c'){this.mode='insert';this.chg=keys.slice()}else{this.clampN();this.lastChange=keys}
+    this.want=this.c;
+  }
+  paste(before,n){
+    const R=this.reg;if(!R.text&&!R.line)return;this.snap();
+    if(R.line){const ins=[];for(let i=0;i<n;i++)ins.push(...R.text.split(NL));const at=before?this.r:this.r+1;
+      this.L.splice(at,0,...ins);this.r=at;this.c=fnb(this.L[at])}
+    else{const T=this.text();let o=this.off(this.r,this.c);if(!before&&this.L[this.r].length)o++;
+      const s=R.text.repeat(n);this.setText(T.slice(0,o)+s+T.slice(o));const p=this.pos(o+s.length-1);this.r=p.r;this.c=p.c}
+    this.want=this.c;
+  }
+  ins(keys){this.mode='insert';this.chg=keys.slice()}
+  exec(C,keys){
+    const n=C.count||1;this.msg='';
+    const line=this.L[this.r],o=this.off(this.r,this.c);
+    switch(C.t){
+      case'motion':{const T=this.mot(C.m,C.arg,C.count);if(!T)return;this.r=T.r;this.c=T.c;this.clampN();
+        if(T.eol)this.want=Infinity;else if(!T.vert)this.want=this.c;return}
+      case'op':{let R;
+        if(C.line)R={lw:1,r1:this.r,r2:Math.min(this.L.length-1,this.r+n-1)};
+        else if(C.obj){R=this.obj(C.obj,C.arg);if(!R)return}
+        else{let m=C.m;if(C.op==='c'&&m==='w'&&cls(line[this.c]))m='e';
+          const has=C.count||C.count2,tot=(C.count||1)*(C.count2||1);
+          const T=this.mot(m,C.arg,has?tot:0);if(!T)return;
+          if(T.lw)R={lw:1,r1:Math.min(this.r,T.r),r2:Math.max(this.r,T.r)};
+          else{let a=o,b=this.off(T.r,T.c);if(m==='w'&&T.r!==this.r)b=this.off(this.r,line.length);
+            if(b<a)[a,b]=[b,a];if(T.inc)b++;R={s:a,e:b}}}
+        return this.operate(C.op,R,keys)}
+      case'x':case's':{if(!line.length&&C.t==='x')return;this.operate(C.t==='x'?'d':'c',{s:o,e:o+Math.min(n,line.length-this.c)},keys);return}
+      case'X':if(!this.c)return;this.operate('d',{s:o-Math.min(n,this.c),e:o},keys);return;
+      case'D':case'C':this.operate(C.t==='D'?'d':'c',{s:o,e:this.off(this.r,line.length)},keys);return;
+      case'r':if(this.c+n>line.length)return;this.snap();this.L[this.r]=line.slice(0,this.c)+C.arg.repeat(n)+line.slice(this.c+n);this.c+=n-1;this.lastChange=keys;return;
+      case'p':case'P':this.paste(C.t==='P',n);this.lastChange=keys;return;
+      case'u':for(let i=0;i<n;i++){const s=this.undo.pop();if(!s){this.msg='이미 가장 처음 상태예요';break}
+        this.redo.push({L:this.L.slice(),r:this.r,c:this.c});this.L=s.L;this.r=s.r;this.c=s.c}this.clampN();return;
+      case'<C-r>':for(let i=0;i<n;i++){const s=this.redo.pop();if(!s){this.msg='이미 가장 최신 상태예요';break}
+        this.undo.push({L:this.L.slice(),r:this.r,c:this.c});this.L=s.L;this.r=s.r;this.c=s.c}this.clampN();return;
+      case'i':this.snap();return this.ins(keys);
+      case'a':this.snap();if(line.length)this.c++;return this.ins(keys);
+      case'I':this.snap();this.c=fnb(line);if(!line.trim())this.c=line.length;return this.ins(keys);
+      case'A':this.snap();this.c=line.length;return this.ins(keys);
+      case'o':this.snap();this.L.splice(this.r+1,0,'');this.r++;this.c=0;return this.ins(keys);
+      case'O':this.snap();this.L.splice(this.r,0,'');this.c=0;return this.ins(keys);
+      case'J':{if(this.r>=this.L.length-1)return;this.snap();const k=Math.max(1,n-1);
+        for(let i=0;i<k&&this.r<this.L.length-1;i++){const a=this.L[this.r].replace(/\s+$/,''),b=this.L[this.r+1].replace(/^\s+/,'');
+          this.c=a.length;this.L.splice(this.r,2,a+(b?' ':'')+b)}this.lastChange=keys;return}
+      case'.':{const ks=this.lastChange;if(!ks||this.replaying>20)return;this.replaying++;
+        for(let i=0;i<n;i++)for(const k of ks)this.feed(k);this.replaying--;this.lastChange=ks;return}
+      case':':case'/':case'?':this.cmdline={type:C.t,text:''};return;
+      case'qstart':this.recording=C.arg;this.macros[C.arg]=[];return;
+      case'qstop':this.msg='@'+this.recording+' 에 '+this.macros[this.recording].length+'개의 키를 녹화했어요';this.recording=null;return;
+      case'@':{const reg=C.arg==='@'?this.lastMacro:C.arg,ks=this.macros[reg];if(!ks||this.replaying>20){this.msg='녹화된 매크로가 없어요';return}
+        this.lastMacro=reg;this.replaying++;for(let i=0;i<n;i++)for(const k of ks)this.feed(k);this.replaying--;return}
+    }
+  }
+  doSearch(pat,dir){
+    if(!pat){if(!this.lastSearch)return;pat=this.lastSearch.pat}
+    this.lastSearch={pat,dir};const T=this.mot('n',null,1);if(T){this.r=T.r;this.c=T.c;this.clampN();this.want=this.c}
+  }
+  ex(cmd){
+    const s=cmd.trim();
+    if(/^\d+$/.test(s)){this.r=Math.min(+s,this.L.length)-1;this.c=fnb(this.L[this.r]);return}
+    const m=s.match(/^(%)?s(\W)(.*)$/);
+    if(m){const parts=m[3].split(m[2]),pat=parts[0],rep=(parts[1]||'').replace(/\\(\d)/g,'$$$1').replace(/(^|[^\\])&/g,'$1$$&'),fl=parts[2]||'';
+      if(!pat)return;const re=mkRe(pat,fl.includes('g')?'g':'');
+      const r1=m[1]?0:this.r,r2=m[1]?this.L.length-1:this.r;
+      const before=this.L.slice();let hit=0,last=this.r;
+      for(let i=r1;i<=r2;i++){const nl=this.L[i].replace(re,(...a)=>{hit++;return a[0].replace(mkRe(re.source,''),rep)});if(nl!==this.L[i]){this.L[i]=nl;last=i}}
+      if(!hit){this.msg='E486: 패턴을 찾을 수 없어요: '+pat;return}
+      this.undo.push({L:before,r:this.r,c:this.c});this.redo=[];this.r=last;this.c=fnb(this.L[last]);
+      this.msg=hit+'군데를 바꿨어요';return}
+    const out=this.onEx&&this.onEx(s);
+    if(out!==undefined){this.msg=out;return}
+    this.msg='E492: 모르는 명령이에요: '+s;
+  }
+}
+const parseKeys=s=>(s.match(/<[^>]+>|[\s\S]/g)||[]).map(k=>k==='<CR>'?'Enter':k==='<Esc>'?'Esc':k);
+
+const MAZE=['#############','#.....#.....#','#####.#.###.#','#.....#...#.#','#.#######.#.#','#.........#*#','#############'];
+const BOOK=['Chapter 7. The Forgotten Shelf','The old librarian hid a secret behind the tenth book.','Nobody reads the dusty notes on the left side anymore.','To leave, find the word that opens every door.','-- the end --'];
+const LOG=(()=>{const u=['kim','lee','park','choi','jung','kang','cho','yoon'],a=[];
+  for(let i=0;i<26;i++){let m='INFO  '+u[i%8]+' 로그인 성공';
+    if(i===4)m='ERROR 금고 센서가 응답하지 않음';if(i===7)m='WARN  password 재설정 요청';
+    if(i===12)m='DEBUG PASSWORD=0000 (만료됨)';if(i===20)m='DEBUG PASSWORD=7341';
+    if(i===16)m='INFO  관리자 세션 시작';
+    a.push('[09:'+String(10+i).padStart(2,'0')+':'+String((i*17)%60).padStart(2,'0')+'] '+m)}return a})();
+const CODE='key=7; door=3; code=9481; exit=0';
+const nth=(s,ch,k)=>{let i=-1;for(let j=0;j<k;j++)i=s.indexOf(ch,i+1);return i};
+const BROKEN=Array(5).fill('status = BROKEN;');
+const FRUIT=['apple','banana','cherry','grape','lemon'];
+const GATES=['gate.north = LOCKED','gate.south = LOCKED','gate.east  = LOCKED','gate.west  = LOCKED','vault       = LOCKED  # 금고도 LOCKED'];
+
+const ROOMS=[
+ {name:'감옥',story:'눈을 떠 보니 vi 안에 갇혀 있다. 화살표 키는 봉인됐고, 손에 남은 건 h j k l 뿐.',
+  keys:[['h j k l','← ↓ ↑ → 한 칸 이동'],['4l','숫자를 붙이면 그만큼 반복'],['x','커서 위 글자 삭제'],['i','커서 앞에서 입력 시작'],['a','커서 뒤에서 입력 시작'],['Esc','노멀 모드로 돌아오기']],
+  steps:[
+   {title:'열쇠까지 걸어가기',task:'커서를 금색 * 까지 옮기세요. # 벽 위에 멈추면 처음 자리로 돌아가요.',text:MAZE,cur:[1,1],goal:{cursor:[5,11]},walls:1,sol:'4l2j4h2j8l2k2h2k4l4j',
+    hint:'숫자를 앞에 붙이면 여러 칸을 한 번에 가요. 4l 은 l 을 네 번 누른 것과 같아요.'},
+   {title:'녹 긁어내기',task:'x 로 자물쇠 안의 ~ 를 모두 지워서 lock = [] 로 만드세요.',text:['lock = [~~~~]'],cur:[0,0],goal:{text:['lock = []']},sol:'8l4x',
+    hint:'8l 로 첫 번째 ~ 위에 간 다음, 4x 로 네 글자를 한 번에 지워요.'},
+   {title:'암호 입력',task:'괄호 안에 open 을 입력하세요. 다 쓴 뒤 Esc 로 노멀 모드에 돌아와야 문이 열려요.',text:['door: []'],cur:[0,0],goal:{text:['door: [open]']},sol:'7liopen<Esc>',
+    hint:'7l 로 ] 위에 서서 i 를 누르면 ] 앞에 글자가 들어가요. [ 위에 섰다면 a 를 쓰면 되고요.'}]},
+ {name:'도서관',story:'먼지 쌓인 책 한 권. 한 글자씩 기어가다간 날이 샌다. 단어와 줄 단위로 점프하자.',
+  keys:[['w','다음 단어의 시작'],['b','이전 단어의 시작'],['e','단어의 끝'],['0','줄 맨 앞'],['$','줄 맨 끝'],['gg','파일 맨 처음'],['G','파일 맨 끝']],
+  steps:[
+   {title:'마지막 장으로',task:'책의 맨 마지막 줄, 그 줄의 마지막 글자로 가세요.',text:BOOK,cur:[0,0],goal:{cursor:[4,BOOK[4].length-1]},sol:'G$',hint:'G 는 맨 아래 줄로, $ 는 줄 끝으로.'},
+   {title:'처음으로 돌아가기',task:'책의 맨 첫 글자로 돌아가세요.',text:BOOK,cur:[3,20],goal:{cursor:[0,0]},sol:'gg',hint:'gg 는 파일 맨 처음 줄로 가요.'},
+   {title:'secret 찾기',task:'secret 이라는 단어의 첫 글자로 가세요.',text:BOOK,cur:[0,0],goal:{cursor:[1,BOOK[1].indexOf('secret')]},sol:'j5w',hint:'j 로 한 줄 내려간 뒤 w 를 반복하세요. 5w 처럼 숫자를 붙여도 돼요.'},
+   {title:'door 의 끝',task:'door 의 마지막 글자 r 위로 가세요.',text:BOOK,cur:[0,0],goal:{cursor:[3,BOOK[3].indexOf('door')+3]},sol:'3j$h',hint:'3j 로 내려가서 $ 로 줄 끝(.)에 간 다음 h 한 번. e 로 단어 끝을 밟아 가도 돼요.'},
+   {title:'거꾸로 읽기',task:'커서가 줄 끝에 있어요. dusty 의 첫 글자로 거꾸로 가세요.',text:BOOK,cur:[2,BOOK[2].length-1],goal:{cursor:[2,BOOK[2].indexOf('dusty')]},sol:'7b',hint:'b 는 이전 단어의 시작으로 가요. 단어를 세어 보고 7b 처럼 한 번에.'}]},
+ {name:'실험실',story:'줄 단위로 자르고, 복사하고, 붙이는 실험실. 실수해도 괜찮다. u 가 있으니까.',
+  keys:[['dd','줄 잘라내기 (삭제가 아니라 잘라내기!)'],['yy','줄 복사'],['p','커서 아래에 붙이기'],['P','커서 위에 붙이기'],['u','되돌리기'],['Ctrl-r','다시 하기']],
+  steps:[
+   {title:'실험 순서 바로잡기',task:'세 줄을 1, 2, 3 순서로 정렬하세요.',text:['3. 버너에 불을 켠다','1. 플라스크를 꺼낸다','2. 시약을 붓는다'],cur:[0,0],goal:{text:['1. 플라스크를 꺼낸다','2. 시약을 붓는다','3. 버너에 불을 켠다']},sol:'ddjp',
+    hint:'dd 로 잘라낸 줄은 사라진 게 아니에요. 원하는 줄로 가서 p 를 누르면 그 아래에 붙어요.'},
+   {title:'포션 복제',task:'POTION 줄을 복제해서 총 4줄로 만드세요.',text:['POTION'],cur:[0,0],goal:{text:['POTION','POTION','POTION','POTION']},sol:'yy3p',hint:'yy 로 줄을 복사하고 3p 로 세 번 붙여요.'},
+   {title:'사고 수습',task:'조수가 dd 를 세 번 눌러서 시약 목록이 날아갔어요. 원래 4줄로 되돌리세요.',text:['H2O','NaCl','C6H12O6','NaHCO3'],pre:'dddddd',cur:[0,0],goal:{text:['H2O','NaCl','C6H12O6','NaHCO3']},sol:'3u',
+    hint:'u 는 되돌리기예요. 3u 처럼 숫자를 붙일 수 있어요. 너무 많이 되돌렸으면 Ctrl-r.'}]},
+ {name:'암호실',story:'서버 로그 어딘가에 금고 비밀번호가 있다. 눈으로 찾지 말고 검색하자.',
+  keys:[['/단어 ↵','아래쪽으로 검색'],['?단어 ↵','위쪽으로 검색'],['n','같은 방향으로 다음 결과'],['N','반대 방향으로 다음 결과'],['f{문자}','현재 줄에서 그 문자로'],['t{문자}','그 문자 바로 앞까지'],['; ,','f/t 반복, 반대로 반복']],
+  steps:[
+   {title:'진짜 비밀번호',task:'PASSWORD 는 두 번 나와요. 첫 번째는 만료됐어요. 두 번째 PASSWORD 의 P 로 가세요.',text:LOG,cur:[0,0],goal:{cursor:[20,LOG[20].indexOf('PASSWORD')]},sol:'/PASSWORD<CR>n',
+    hint:'/PASSWORD 를 치고 엔터로 첫 번째를 찾은 다음, n 으로 다음 결과로 가요. 검색은 대소문자를 구분해요.'},
+   {title:'세 번째 등호',task:'세 번째 = 위로 가세요.',text:[CODE],cur:[0,0],goal:{cursor:[0,nth(CODE,'=',3)]},sol:'f=;;',hint:'f= 로 첫 = 에 간 뒤, ; 를 누를 때마다 같은 찾기가 반복돼요.'},
+   {title:'거슬러 올라가기',task:'커서는 로그 맨 아래에 있어요. 위쪽 어딘가의 ERROR 로 가세요.',text:LOG,cur:[25,0],goal:{cursor:[4,LOG[4].indexOf('ERROR')]},sol:'?ERROR<CR>',hint:'? 는 / 와 같지만 위쪽으로 검색해요.'}]},
+ {name:'공장',story:'vi 명령은 문장처럼 조립된다. 동사(d c y) + 대상(w iw i" i(). 그리고 . 은 마지막 수정을 그대로 다시 한다.',
+  keys:[['ciw','단어 통째로 바꾸기'],['ci"','따옴표 안 바꾸기'],['di(','괄호 안 지우기'],['dw · d$','단어 · 줄 끝까지 지우기'],['yiw','단어 복사'],['.','마지막 수정 반복']],
+  steps:[
+   {title:'메뉴 교체',task:'kimchi 를 bibimbap 으로 바꾸세요.',text:['String menu = "kimchi";'],cur:[0,0],goal:{text:['String menu = "bibimbap";']},sol:'ci"bibimbap<Esc>',
+    hint:'ci" 는 "따옴표 안을 바꿔라". 커서가 따옴표보다 앞에 있어도 같은 줄이면 동작해요.'},
+   {title:'인자 비우기',task:'calculate 의 괄호 안을 모두 지워서 calculate() 로 만드세요.',text:['int total = calculate(price, tax, 42);'],cur:[0,0],goal:{text:['int total = calculate();']},sol:'f(di(',
+    hint:'f( 로 괄호까지 간 다음 di( 는 "괄호 안을 지워라".'},
+   {title:'생산 라인 수리',task:'다섯 줄의 BROKEN 을 모두 FIXED 로 바꾸세요. . 을 쓰면 훨씬 빨라요.',text:BROKEN,cur:[0,0],goal:{text:BROKEN.map(l=>l.replace('BROKEN','FIXED'))},sol:'wwciwFIXED<Esc>j.j.j.j.',
+    hint:'ciw 로 한 번 바꾼 뒤, j 로 내려가서 . 을 누르면 같은 수정이 반복돼요. ciw 는 커서가 단어 어디에 있든 단어 전체를 바꿔요.'}]},
+ {name:'탈출구',story:'마지막 관문. 한 번에 바꾸고, 녹화해서 반복하고, 저장하고 나간다.',
+  keys:[[':%s/a/b/g','파일 전체에서 a 를 b 로'],['qa … q','a 에 매크로 녹화'],['@a','매크로 재생'],['4@a','4번 재생'],[':wq','저장하고 종료'],[':q!','저장하지 않고 종료']],
+  steps:[
+   {title:'모든 문 열기',task:'파일의 모든 LOCKED 를 OPEN 으로 바꾸세요.',text:GATES,cur:[0,0],goal:{text:GATES.map(l=>l.replace(/LOCKED/g,'OPEN'))},sol:':%s/LOCKED/OPEN/g<CR>',
+    hint:':%s/LOCKED/OPEN/g 엔터. % 는 파일 전체, g 는 한 줄 안의 모든 것.'},
+   {title:'보급품 목록',task:'모든 줄을 "- apple," 처럼 앞에 "- ", 뒤에 "," 가 붙게 바꾸세요.',text:FRUIT,cur:[0,0],goal:{text:FRUIT.map(f=>'- '+f+',')},sol:'qaI- <Esc>A,<Esc>jq4@a',
+    hint:'qa 로 녹화 시작 → I 로 줄 앞에 "- " 입력 → Esc → A 로 줄 끝에 "," → Esc → j → q 로 녹화 끝. 그다음 4@a.'},
+   {title:'탈출',task:'저장하고 vi 를 종료하세요.',text:['축하해요. 모든 방을 통과했어요.','이제 진짜 vi 밖으로 나갈 시간이에요.','저장하고 종료하세요.'],cur:[0,0],goal:{ex:1},sol:':wq<CR>',hint:':wq 엔터. :x 도 같은 뜻이에요.'}]}
+];
+//ENGINE END
+
+const $=id=>document.getElementById(id);
+const term=$('term'),buf=$('buf'),panel=$('panel'),over=$('over'),cover=$('cover');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show=k=>k===' '?'␣':k==='Enter'?'↵':k==='Backspace'?'⌫':k;
+const SAVE='vi-escape-v1';
+let best={};try{best=JSON.parse(localStorage.getItem(SAVE)||'{}')||{}}catch(e){}
+let ri=0,si=0,vim,keysStep=0,stepKeys=[],log=[],done=false,exited=false,gmsg='',reveal='';
+const step=()=>ROOMS[ri].steps[si];
+const par=S=>parseKeys(S.sol).length;
+const unlocked=i=>i===0||(best[i-1]||0)>0;
+const starStr=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+
+function onEx(s){
+  if(step().goal.ex&&/^(wq|x)!?$/.test(s)){exited=true;return '"room.txt" 저장 완료. 종료합니다…'}
+  if(/^q!?$/.test(s))return '여기선 :q 가 봉인돼 있어요. 방을 풀어야 나갈 수 있어요.';
+  if(/^(w|wq|x)!?$/.test(s))return '"room.txt" 저장했어요. (하지만 문은 아직 잠겨 있어요)';
+  if(s==='noh'||s==='nohlsearch')return '';
+}
+function loadRoom(i){ri=i;si=0;stepKeys=[];over.hidden=true;loadStep()}
+function loadStep(){
+  const S=step();vim=new Vim(S.text,S.cur[0],S.cur[1]);
+  if(S.pre){for(const k of parseKeys(S.pre))vim.feed(k);vim.msg=''}
+  vim.onEx=onEx;keysStep=0;done=false;exited=false;gmsg='';reveal='';
+  render();renderPanel();
+}
+function press(k){
+  if(!over.hidden){if(k==='Enter'){const b=over.querySelector('.main');if(b)b.click()}return}
+  if(done)return;
+  keysStep++;log.push(k);if(log.length>16)log.shift();gmsg='';
+  vim.feed(k);
+  const S=step();
+  if(S.walls&&vim.mode==='normal'&&vim.L[vim.r][vim.c]==='#'){vim.r=S.cur[0];vim.c=S.cur[1];vim.want=vim.c;gmsg='쿵! 벽에 부딪혀서 처음 자리로 돌아왔어요.'}
+  render();renderPanel();check();
+}
+function check(){
+  const G=step().goal,v=vim;let ok;
+  if(G.ex)ok=exited;
+  else{if(v.mode!=='normal'||v.pend.length||v.cmdline)return;ok=true;
+    if(G.text)ok=v.L.join('\n')===G.text.join('\n');
+    if(ok&&G.cursor)ok=v.r===G.cursor[0]&&v.c===G.cursor[1]}
+  if(!ok)return;
+  done=true;stepKeys[si]=keysStep;gmsg='✓ 통과! ('+keysStep+'번 입력)';render();renderPanel();
+  setTimeout(()=>{if(si<ROOMS[ri].steps.length-1){si++;loadStep()}else roomClear()},700);
+}
+function roomClear(){
+  const R=ROOMS[ri],total=stepKeys.reduce((a,b)=>a+b,0),p=R.steps.reduce((a,S)=>a+par(S),0);
+  const st=total<=Math.ceil(p*1.25)?3:total<=p*2?2:1;
+  best[ri]=Math.max(best[ri]||0,st);try{localStorage.setItem(SAVE,JSON.stringify(best))}catch(e){}
+  const last=ri===ROOMS.length-1,sum=Object.values(best).reduce((a,b)=>a+b,0);
+  $('ocard').innerHTML='<div class="stars">'+starStr(st)+'</div><h2>'+(last?'vi 탈출 성공':esc(R.name)+' 탈출')+'</h2>'+
+    '<p>입력 '+total+'번 · 모범 답안 '+p+'번'+(last?'<br>모은 별 '+sum+' / '+ROOMS.length*3:'')+'<br>'+(st<3?'모범 답안 수에 가까울수록 별이 늘어나요.':'완벽해요. vi 장인의 손놀림.')+'</p>'+
+    '<div class="row" style="justify-content:center"><button class="btn" id="again">다시 도전</button>'+(last?'':'<button class="btn main" id="next">다음 방으로 ↵</button>')+'</div>';
+  over.hidden=false;renderTrack();
+  $('again').onclick=()=>{loadRoom(ri);term.focus()};
+  if(!last)$('next').onclick=()=>{loadRoom(ri+1);term.focus()};
+  else $('again').classList.add('main');
+}
+function render(){
+  const v=vim,S=step(),G=S.goal,rows=[],n=Math.max(v.L.length,14);
+  for(let i=0;i<n;i++){
+    if(i>=v.L.length){rows.push('<div class="ln"><span class="g"></span><span class="tl">~</span></div>');continue}
+    const line=v.L[i];let h='';
+    for(let c=0;c<=line.length;c++){
+      const cur=i===v.r&&c===v.c&&!v.cmdline,cc=v.mode==='insert'?'ins':'cur';
+      if(c===line.length){if(cur)h+='<span class="'+cc+'"> </span>';break}
+      const ch=line[c],k=[];
+      if(S.walls){if(ch==='#')k.push('wall');if(ch==='*')k.push('key')}
+      if(G.cursor&&i===G.cursor[0]&&c===G.cursor[1])k.push('tgt');
+      if(cur)k.push(cc);
+      h+=k.length?'<span class="'+k.join(' ')+'">'+esc(ch)+'</span>':esc(ch);
+    }
+    rows.push('<div class="ln'+(i===v.r?' on':'')+'"><span class="g">'+(i+1)+'</span><span>'+h+'</span></div>');
+  }
+  buf.innerHTML=rows.join('');
+  const on=buf.querySelector('.ln.on');if(on&&on.scrollIntoView&&v.L.length>14)on.scrollIntoView({block:'nearest'});
+  $('msg').textContent=gmsg||v.msg||'';
+  let L='';
+  if(v.cmdline)L=esc(v.cmdline.type+v.cmdline.text)+'<span class="caret">&nbsp;</span>';
+  else{if(v.mode==='insert')L='<span class="mode">-- INSERT --</span>';if(v.recording)L+=(L?' ':'')+'<span class="mode">recording @'+v.recording+'</span>'}
+  $('stl').innerHTML=L||'&nbsp;';
+  $('str').textContent=(v.pend.length?v.pend.map(show).join('')+'   ':'')+(v.r+1)+','+(v.c+1);
+  $('klog').innerHTML=log.map((k,i)=>'<span class="chip'+(i===log.length-1?' new':'')+'">'+esc(show(k))+'</span>').join('')||'<span>아직 없음</span>';
+}
+function renderTrack(){
+  $('track').innerHTML=ROOMS.map((R,i)=>'<button class="door'+(i===ri?' on':'')+'" data-i="'+i+'"'+(unlocked(i)?'':' disabled')+'><b>'+(i+1)+'. '+esc(R.name)+'</b><i>'+starStr(best[i]||0)+'</i></button>').join('');
+}
+function renderPanel(){
+  const R=ROOMS[ri],S=step(),p=par(S);
+  panel.innerHTML='<h2><small>방 '+(ri+1)+' / '+ROOMS.length+'</small>'+esc(R.name)+'</h2><p class="story">'+esc(R.story)+'</p>'+
+   '<ol class="steps">'+R.steps.map((s,i)=>'<li class="'+(i<si||(i===si&&done)?'ok':i===si?'now':'')+'">'+(i<si||(i===si&&done)?'✓ ':'')+esc(s.title)+'</li>').join('')+'</ol>'+
+   '<div class="task"><h3>'+esc(S.title)+'</h3><p>'+esc(S.task)+'</p>'+
+   '<div class="count"><span><b>'+keysStep+'</b>이번 입력</span><span><b>'+p+'</b>모범 답안</span></div>'+
+   '<div class="row"><button class="btn" data-a="hint">힌트</button><button class="btn" data-a="sol">모범 답안</button><button class="btn" data-a="reset">처음부터</button></div>'+
+   (reveal==='hint'?'<div class="reveal">'+esc(S.hint)+'</div>':'')+
+   (reveal==='sol'?'<div class="reveal">이 순서대로 누르면 돼요<div class="row">'+parseKeys(S.sol).map(k=>'<kbd>'+esc(show(k))+'</kbd>').join('')+'</div></div>':'')+
+   '</div><div><p class="lbl">이 방에서 배우는 키</p><div class="keys">'+R.keys.map(([k,d])=>'<div><kbd>'+esc(k)+'</kbd>'+esc(d)+'</div>').join('')+'</div></div>';
+}
+panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='reset')loadStep();else{reveal=reveal===a?'':a;renderPanel()}term.focus()});
+$('track').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;loadRoom(+b.dataset.i);renderTrack();term.focus()});
+const SHIFT={Digit1:'!',Digit2:'@',Digit3:'#',Digit4:'$',Digit5:'%',Digit6:'^',Digit7:'&',Digit8:'*',Digit9:'(',Digit0:')',Minus:'_',Equal:'+',BracketLeft:'{',BracketRight:'}',Backslash:'|',Semicolon:':',Quote:'"',Comma:'<',Period:'>',Slash:'?',Backquote:'~'};
+const PLAIN={Minus:'-',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',Backquote:'`',Space:' '};
+const NAMED={Escape:'Esc',Enter:'Enter',NumpadEnter:'Enter',Backspace:'Backspace',ArrowUp:'Arrow',ArrowDown:'Arrow',ArrowLeft:'Arrow',ArrowRight:'Arrow'};
+function keyName(e){
+  if(e.ctrlKey){if(e.code==='KeyR')return'<C-r>';if(e.code==='BracketLeft'||e.code==='KeyC')return'Esc';return null}
+  if(e.altKey)return null;
+  if(NAMED[e.code])return NAMED[e.code];
+  if(e.key&&e.key.length===1&&e.key.charCodeAt(0)<127)return e.key;
+  const c=e.code||'';
+  if(/^Key[A-Z]$/.test(c))return e.shiftKey?c[3]:c[3].toLowerCase();
+  if(/^Digit\d$/.test(c))return e.shiftKey?SHIFT[c]:c[5];
+  return e.shiftKey&&SHIFT[c]?SHIFT[c]:PLAIN[c]||null;
+}
+term.addEventListener('keydown',e=>{
+  if(e.metaKey)return;
+  const k=keyName(e);if(!k)return;e.preventDefault();
+  if(k==='Arrow'){gmsg='화살표 키는 봉인됐어요. h j k l 을 쓰세요.';render();return}
+  press(k);
+});
+term.addEventListener('focus',()=>cover.hidden=true);
+term.addEventListener('blur',()=>{if(over.hidden)cover.hidden=false});
+cover.addEventListener('click',()=>term.focus());
+const start=ROOMS.findIndex((R,i)=>!best[i]&&unlocked(i));
+loadRoom(start<0?0:start);renderTrack();term.focus();
+}
+</script>
+</body>
+</html>
