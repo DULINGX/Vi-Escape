@@ -112,6 +112,6 @@ open index.html          # macOS
 
 ## 만든 사람
 
-**made by sunwoo**
+@sunwoo1256
 
 버그나 아이디어가 있으면 Issue로 남겨주세요.
